@@ -11,8 +11,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
 main{max-width:1100px;margin:auto;display:grid;gap:12px}
 h1{font:700 1.7rem Georgia,serif;color:var(--wood);margin:0}
-section,details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
-@media(min-width:860px){main{grid-template-columns:1.2fr 1fr;align-items:start}h1,details{grid-column:1/-1}}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
 svg{display:block;width:100%;max-height:52vh;color:var(--ink)}
 button,select,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-height:40px}
 input[type=checkbox]{min-height:0;width:20px;height:20px;accent-color:var(--wood)}
@@ -24,24 +23,29 @@ button{cursor:pointer}
 .ok{color:var(--ok)}.bad{color:var(--bad)}
 .str{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0}
 .str label{display:flex;gap:8px;align-items:center}
-pre{overflow-x:auto;font-size:.85rem}
+header{position:relative;display:flex;justify-content:space-between;align-items:center}
+h2{font:700 1.2rem Georgia,serif;color:var(--wood);margin:0 0 8px}
+#settings{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:min(460px,100%);max-height:80vh;overflow:auto;box-shadow:0 8px 28px #0006}
+#settings[hidden]{display:none}
 </style>
 </head>
 <body>
 <main>
-<h1>Fretboard Trainer</h1>
-<section>
-<svg id="staff" viewBox="0 0 320 300" role="img" aria-label="Note to play"></svg>
-<div id="msg" aria-live="polite">Press “Start microphone”, then play the note.</div>
-<div class="row"><button id="mic">Start microphone</button><button id="skip">Skip note</button><button id="hear">Hear it</button><button id="where">Show position</button></div>
-<div class="row"><span id="score"></span><span id="heard"></span></div>
-</section>
-<section>
+<header><h1>Fretboard Trainer</h1><button id="toggle" aria-label="Settings" aria-controls="settings" aria-expanded="false">☰</button>
+<section id="settings" hidden>
+<h2>Settings</h2>
 <div class="row"><label>Tuning <select id="tuning"></select></label><label>A4 = <select id="a4"></select></label><label>Capo <select id="capo"></select></label><label>Guitar frets <select id="neck"></select></label></div>
 <div class="row"><label>Level <select id="level"></select></label><label><input type="checkbox" id="auto"> Level up after 10 in a row</label></div>
 <div id="strings"></div>
 <div class="row">Practise one string: <span id="solo"></span></div>
 <div class="row"><label><input type="checkbox" id="natural"> Natural notes only</label><label><input type="checkbox" id="anyOct"> Accept any octave</label><label><input type="checkbox" id="names"> Show note name</label></div>
+</section>
+</header>
+<section>
+<svg id="staff" viewBox="0 0 320 300" role="img" aria-label="Note to play"></svg>
+<div id="msg" aria-live="polite">Press “Start microphone”, then play the note.</div>
+<div class="row"><button id="mic">Start microphone</button><button id="skip">Skip note</button><button id="hear">Hear it</button><button id="where">Show position</button></div>
+<div class="row"><span id="score"></span><span id="heard"></span></div>
 </section>
 </main>
 <script>
@@ -208,6 +212,10 @@ $("mic").onclick=async()=>{
     $("mic").textContent="Stop microphone";say("Listening. Play the note.");
   }catch(e){say("Microphone unavailable. Allow access, and open this file over HTTPS or localhost.","bad")}
 };
+function menu(show){$("settings").hidden=!show;$("toggle").setAttribute("aria-expanded",show)}
+$("toggle").onclick=()=>menu($("settings").hidden);
+document.addEventListener("pointerdown",e=>{if(!e.target.closest("header"))menu(false)});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")menu(false)});
 levels();strings();score();next();
 </script>
 </body>
