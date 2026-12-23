@@ -1,0 +1,23 @@
+
+<summary>How to use it, and how to turn it into an app</summary>
+<p>The staff shows guitar notation (treble clef 8va bassa), so notes sound one octave lower than written. Note names and octaves are the real sounding pitch (open 6th string = E2), also with a capo. Fret numbers count from the capo (0 = open). Tune first, to the same A4 frequency selected in the app. A microphone hears the pitch, not which string you used, so any position with the right pitch counts.</p>
+<h3>Web (phone, tablet, desktop)</h3>
+<p>The microphone needs HTTPS or localhost. Rename this file to <code>index.html</code>, then either upload it to GitHub Pages or Netlify, or run <code>python -m http.server</code> in its folder and open <code>http://localhost:8000</code>. The layout adapts from about 320 px to large screens. On a hosted copy, use “Add to Home Screen” for an app-like icon (offline use also needs a manifest and service worker).</p>
+<h3>Android and iOS with Capacitor</h3>
+<p>Install current Node.js LTS and Android Studio. iOS also needs a Mac with Xcode.</p>
+<pre>mkdir trainer &amp;&amp; cd trainer &amp;&amp; npm init -y
+npm i @capacitor/core @capacitor/android @capacitor/ios
+npm i -D @capacitor/cli
+npx cap init "Fretboard Trainer" com.example.fretboard --web-dir www
+mkdir www      # copy this file to www/index.html
+npx cap add android
+npx cap add ios
+npx cap sync
+npx cap open android   # or: npx cap open ios</pre>
+<p>Android, in <code>AndroidManifest.xml</code>:</p>
+<pre>&lt;uses-permission android:name="android.permission.RECORD_AUDIO"/&gt;
+&lt;uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/&gt;</pre>
+<p>iOS, in <code>Info.plist</code>:</p>
+<pre>&lt;key&gt;NSMicrophoneUsageDescription&lt;/key&gt;
+&lt;string&gt;Listens to your guitar to check notes.&lt;/string&gt;</pre>
+<p>Test on a real device. Store release needs app icons, signing and a developer account for each store.</p>

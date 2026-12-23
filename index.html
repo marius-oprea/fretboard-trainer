@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fretboard Trainer</title>
+<style>
+:root{color-scheme:light dark;--bg:#e8ebe6;--card:#fdfdf9;--ink:#1d2320;--wood:#5a2e22;--line:#c5c9c0;--ok:#1f7348;--bad:#b3362b}
+@media(prefers-color-scheme:dark){:root{--bg:#181412;--card:#241e1b;--ink:#eee8df;--wood:#d9a37c;--line:#4a403a;--ok:#63c493;--bad:#ff8b7d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+main{max-width:1100px;margin:auto;display:grid;gap:12px}
+h1{font:700 1.7rem Georgia,serif;color:var(--wood);margin:0}
+section,details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
+@media(min-width:860px){main{grid-template-columns:1.2fr 1fr;align-items:start}h1,details{grid-column:1/-1}}
+svg{display:block;width:100%;max-height:52vh;color:var(--ink)}
+button,select,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-height:40px}
+input[type=checkbox]{min-height:0;width:20px;height:20px;accent-color:var(--wood)}
+input[type=number]{width:72px}
+button{cursor:pointer}
+#mic{background:var(--wood);color:var(--card);font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+#msg{min-height:3em;font-weight:700;text-align:center}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.str{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0}
+.str label{display:flex;gap:8px;align-items:center}
+pre{overflow-x:auto;font-size:.85rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Fretboard Trainer</h1>
+<section>
+<svg id="staff" viewBox="0 0 320 300" role="img" aria-label="Note to play"></svg>
+<div id="msg" aria-live="polite">Press “Start microphone”, then play the note.</div>
+<div class="row"><button id="mic">Start microphone</button><button id="skip">Skip note</button><button id="hear">Hear it</button><button id="where">Show position</button></div>
+<div class="row"><span id="score"></span><span id="heard"></span></div>
+</section>
+<section>
+<div class="row"><label>Tuning <select id="tuning"></select></label><label>A4 = <select id="a4"></select></label><label>Capo <select id="capo"></select></label><label>Guitar frets <select id="neck"></select></label></div>
+<div class="row"><label>Level <select id="level"></select></label><label><input type="checkbox" id="auto"> Level up after 10 in a row</label></div>
+<div id="strings"></div>
+<div class="row">Practise one string: <span id="solo"></span></div>
+<div class="row"><label><input type="checkbox" id="natural"> Natural notes only</label><label><input type="checkbox" id="anyOct"> Accept any octave</label><label><input type="checkbox" id="names"> Show note name</label></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+// strings listed from 6 (lowest) to 1, as MIDI numbers
+const TUNINGS={"Standard EADGBE":[40,45,50,55,59,64],"Drop D":[38,45,50,55,59,64],"Open D":[38,45,50,54,57,62],"Open G":[38,43,50,55,59,62],"Open E":[40,47,52,56,59,64],"Open C":[36,43,48,55,60,64],"DADGAD":[38,45,50,55,57,62],"Half step down":[39,44,49,54,58,63],"Drop C":[36,43,48,53,57,62]};
+const SH=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"],FL=["C","D♭","D","E♭","E","F","G♭","G","A♭","A","B♭","B"];
+let S={tuning:"Standard EADGBE",capo:0,neck:20,level:0,on:[1,1,1,1,1,1],max:[0,0,0,0,0,0],auto:false,natural:false,anyOct:false,names:false,a4:440};
+try{Object.assign(S,JSON.parse(localStorage.getItem("fretTrainer")||"{}"))}catch(e){}
+const save=()=>{try{localStorage.setItem("fretTrainer",JSON.stringify(S))}catch(e){}};
+let target=null,flat=false,good=0,total=0,streak=0;
+
+const open=i=>TUNINGS[S.tuning][5-i]+S.capo; // i=0 is string 1
+const top_=i=>Math.min(S.max[i],S.neck-S.capo);
+const name=(m,f=flat)=>(f?FL:SH)[m%12]+(Math.floor(m/12)-1); // sounding pitch; only the staff is written an octave higher
+function pool(){
+  const set=new Set();
+  for(let i=0;i<6;i++) if(S.on[i]) for(let f=0;f<=top_(i);f++){
+    const m=open(i)+f;
+    if(!S.natural||!SH[m%12].includes("♯")) set.add(m);
+  }
+  return [...set];
+}
+function next(){
+  const p=pool(),others=p.filter(m=>m!==target);
+  const c=others.length?others:p;
+  target=c.length?c[Math.random()*c.length|0]:null;
+  flat=Math.random()<.5;
+  draw();
+  if(target===null) say("No notes to practise. Tick a string or raise its last fret.","bad");
+}
+function noteSVG(m,f,x,color){
+  const w=m+12,n=(f?FL:SH)[w%12];
+  const d=(Math.floor(w/12)-1)*7+"CDEFGAB".indexOf(n[0]);
+  const y=200-(d-30)*7;
+  let s="";
+  for(let k=28;k>=d;k-=2) s+=`<path d="M${x-15} ${200-(k-30)*7}h30" stroke="currentColor"/>`;
+  for(let k=40;k<=d;k+=2) s+=`<path d="M${x-15} ${200-(k-30)*7}h30" stroke="currentColor"/>`;
+  s+=`<g fill="${color}" stroke="${color}"><ellipse cx="${x}" cy="${y}" rx="9" ry="6.5" transform="rotate(-20 ${x} ${y})"/>`;
+  s+=d<34?`<path d="M${x+8} ${y-2}v-42" stroke-width="1.8"/>`:`<path d="M${x-8} ${y+2}v42" stroke-width="1.8"/>`;
+  if(n[1]) s+=`<text x="${x-30}" y="${y+7}" font-size="24" stroke="none">${n[1]}</text>`;
+  return s+"</g>";
+}
+function draw(wrong){
+  let s="";
+  for(let i=0;i<5;i++) s+=`<path d="M15 ${144+i*14}H305" stroke="currentColor"/>`;
+  // treble clef with 8 below
+  s+=`<path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M50 190C40 190 36 172 50 167C66 164 72 188 58 198C42 208 25 196 28 178C31 160 60 147 59 128C58 112 44 122 46 142L56 208C58 224 40 226 40 214"/><text x="42" y="240" font-size="18" font-family="Georgia" fill="currentColor">8</text>`;
+  if(target!==null){
+    s+=noteSVG(target,flat,170,"currentColor");
+    if(wrong!=null) s+=noteSVG(wrong,flat,250,"var(--bad)");
+    if(S.names) s+=`<text x="170" y="292" text-anchor="middle" font-size="20" fill="currentColor">${name(target)}</text>`;
+  }
+  $("staff").innerHTML=s;
+}
+function say(t,c=""){$("msg").textContent=t;$("msg").className=c}
+function score(){$("score").textContent=`Correct ${good} of ${total}, streak ${streak}.`}
+function judge(m){
+  if(target===null)return;
+  total++;
+  const ok=S.anyOct?m%12===target%12:m===target;
+  if(ok){
+    good++;streak++;
+    const msg="Correct: "+name(target);
+    if(S.auto&&streak>=10&&S.level!=="custom"&&S.level<S.neck){setLevel(+S.level+1);streak=0;say(msg+". Level "+S.level+" unlocked.","ok")}
+    else{next();say(msg+". Play the next note.","ok")}
+  }else{
+    streak=0;draw(m);
+    say(`Wrong note: you played ${name(m)}, but ${name(target)} was requested. Try again.`,"bad");
+  }
+  score();
+}
+
+// controls
+const opt=(el,list)=>$(el).innerHTML=list.map(([v,t])=>`<option value="${v}">${t}</option>`).join("");
+opt("tuning",Object.keys(TUNINGS).map(k=>[k,k]));
+opt("a4",[415,430,432,435,438,440,441,442,443,444].map(i=>[i,i+" Hz"]));
+$("a4").value=S.a4;
+$("a4").onchange=e=>{S.a4=+e.target.value;count=0;save()};
+opt("capo",[...Array(13).keys()].map(i=>[i,i?"Fret "+i:"None"]));
+opt("neck",[12,19,20,22,24,25].map(i=>[i,i]));
+function levels(){
+  opt("level",[["custom","Custom"],[0,"0: open strings"],...Array.from({length:S.neck},(_,i)=>[i+1,`${i+1}: up to fret ${i+1}`])]);
+  $("level").value=S.level;
+}
+function strings(){
+  $("strings").innerHTML=[0,1,2,3,4,5].map(i=>`<div class="str"><label><input type="checkbox" data-on="${i}" ${S.on[i]?"checked":""}>String ${i+1} (${SH[open(i)%12]})</label><label>last fret <input type="number" data-max="${i}" min="0" max="${S.neck-S.capo}" value="${top_(i)}"></label></div>`).join("");
+}
+function refresh(){levels();strings();save();next()}
+function setLevel(n){S.level=n;S.max=Array(6).fill(n);refresh()}
+["tuning","capo","neck"].forEach(k=>{$(k).value=S[k];$(k).onchange=e=>{
+  S[k]=k==="tuning"?e.target.value:+e.target.value;
+  if(S.level!=="custom")S.level=Math.min(S.level,S.neck);
+  refresh();
+}});
+$("level").onchange=e=>{streak=0;e.target.value==="custom"?(S.level="custom",save()):setLevel(+e.target.value)};
+$("strings").onchange=e=>{
+  const d=e.target.dataset;
+  if(d.on!==undefined)S.on[d.on]=e.target.checked?1:0;
+  else{S.max[d.max]=Math.max(0,Math.min(S.neck-S.capo,Math.round(+e.target.value)||0));S.level="custom"}
+  refresh();
+};
+["All",1,2,3,4,5,6].forEach(v=>{
+  const b=document.createElement("button");b.textContent=v;
+  b.onclick=()=>{S.on=[1,2,3,4,5,6].map(n=>v==="All"||n===v?1:0);refresh()};
+  $("solo").append(b," ");
+});
+["auto","natural","anyOct","names"].forEach(k=>{$(k).checked=S[k];$(k).onchange=e=>{S[k]=e.target.checked;save();k==="natural"?next():draw()}});
+$("skip").onclick=()=>{next();say("New note.")};
+$("where").onclick=()=>{
+  const p=[];
+  for(let i=0;i<6;i++){const f=target-open(i);if(S.on[i]&&f>=0&&f<=top_(i))p.push(`string ${i+1}, fret ${f}`)}
+  say(p.join("; ")||"No position in the current selection.");
+};
+
+// audio
+let ctx,an,stream,timer,armed=true,last=null,count=0,prev=0,lock=0,mute=0;
+const audio=()=>{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();ctx.resume();return ctx};
+$("hear").onclick=()=>{
+  if(target===null)return;
+  const c=audio(),o=c.createOscillator(),g=c.createGain(),t=c.currentTime;
+  o.type="triangle";o.frequency.value=S.a4*2**((target-69)/12);
+  g.gain.setValueAtTime(.4,t);g.gain.exponentialRampToValueAtTime(.001,t+1.2);
+  o.connect(g).connect(c.destination);o.start();o.stop(t+1.2);
+  mute=Date.now()+1600; // don't let the app answer itself
+};
+// YIN pitch detection
+function pitch(b,rate){
+  const maxT=Math.ceil(rate/60),minT=Math.floor(rate/1600),W=b.length-maxT,d=new Float32Array(maxT);
+  let sum=0;
+  for(let t=1;t<maxT;t++){
+    let v=0;
+    for(let i=0;i<W;i++){const x=b[i]-b[i+t];v+=x*x}
+    sum+=v;d[t]=sum?v*t/sum:1;
+  }
+  for(let t=minT;t<maxT-1;t++) if(d[t]<.15){
+    while(t<maxT-2&&d[t+1]<d[t])t++;
+    const a=d[t-1],m=d[t],c=d[t+1],den=a-2*m+c;
+    return rate/(t+(den?(a-c)/(2*den):0));
+  }
+  return 0;
+}
+function listen(){
+  const b=new Float32Array(an.fftSize);an.getFloatTimeDomainData(b);
+  const rms=Math.sqrt(b.reduce((s,x)=>s+x*x,0)/b.length),now=Date.now();
+  if(now>lock&&(rms<.01||rms>prev*1.6))armed=true;
+  prev=rms;
+  if(rms<.01||now<mute){count=0;return}
+  const f=pitch(b,ctx.sampleRate);
+  if(!f){count=0;return}
+  const m=Math.round(69+12*Math.log2(f/S.a4));
+  count=m===last?count+1:1;last=m;
+  $("heard").textContent="Hearing "+name(m);
+  if(armed&&count>=4){armed=false;lock=now+600;count=0;judge(m)}
+}
+$("mic").onclick=async()=>{
+  if(stream){clearInterval(timer);stream.getTracks().forEach(t=>t.stop());stream=null;$("mic").textContent="Start microphone";return}
+  try{
+    audio();
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    an=ctx.createAnalyser();an.fftSize=4096;
+    ctx.createMediaStreamSource(stream).connect(an);
+    timer=setInterval(listen,50);
+    $("mic").textContent="Stop microphone";say("Listening. Play the note.");
+  }catch(e){say("Microphone unavailable. Allow access, and open this file over HTTPS or localhost.","bad")}
+};
+levels();strings();score();next();
+</script>
+</body>
+</html>
